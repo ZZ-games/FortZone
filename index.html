@@ -48,6 +48,29 @@
     var ua = navigator.userAgent;
     var params = new URLSearchParams(location.search);
 
+    // Server fix: the game asks protondev.xyz:8541 for its config, but that server is down.
+    // Send it to the developer's working server (f1.protondev.xyz) instead. If that can't be
+    // reached either, use the copy saved next to this page (zz-config.json).
+    var LIVE_CONFIG = "https://f1.protondev.xyz/fzconf/Ru_Config_";
+    var liveOk = null;  // null = still checking
+    fetch(LIVE_CONFIG + "GamePush.json", { cache: "no-store" })
+      .then(function (r) { liveOk = r.ok; }, function () { liveOk = false; });
+    function fixUrl(url) {
+      var m = /^https?:\/\/protondev\.xyz:8541\/(?:Ru_)?Config_([A-Za-z0-9]+)\.json/.exec(String(url));
+      if (!m) return url;
+      return liveOk === false ? "zz-config.json" : LIVE_CONFIG + m[1] + ".json";
+    }
+    var xhrOpen = XMLHttpRequest.prototype.open;
+    XMLHttpRequest.prototype.open = function (method, url) {
+      var args = [].slice.call(arguments); args[1] = fixUrl(url);
+      return xhrOpen.apply(this, args);
+    };
+    var origFetch = window.fetch;
+    window.fetch = function (input, init) {
+      if (typeof input === "string") input = fixUrl(input);
+      return origFetch.call(this, input, init);
+    };
+
     // The game asks for its ad SDK on load. Point it at the bundled no-ads stub,
     // so nothing is fetched from outside servers.
     window.__GS_BOOT_CFG__ = { sdkSrc: "zz-noads.js" };
